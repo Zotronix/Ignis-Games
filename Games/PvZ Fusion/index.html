@@ -1,40 +1,372 @@
 <!DOCTYPE html>
+<!-- English localization based on PVZF Translation by Teyliu (CC BY-NC 4.0); see translation/unity-en.js -->
 <html lang="en-us">
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity WebGL Player | PlantsVsZombiesRH</title>
-  </head>
-  <body style="text-align: center; padding: 0; border: 0; margin: 0;">
-    <canvas id="unity-canvas" width=960 height=600 tabindex="-1" style="width: 960px; height: 600px; background: #000000"></canvas>
-    <script src="Build/build.loader.js"></script>
-    <script>
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        // Mobile device style: fill the whole browser client area with the game canvas:
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-
-        var canvas = document.querySelector("#unity-canvas");
-        canvas.style.width = "100%";
-        canvas.style.height = "100%";
-        canvas.style.position = "fixed";
-
-        document.body.style.textAlign = "left";
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plants vs. Zombies Fusion</title>
+    <link rel="icon" href="data:,">
+    <base href="https://cdn.jsdelivr.net/gh/Zotronix/Particle@0939f5a/Games/PvZ%20Fusion/" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #e8ecef;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
       }
+      #app {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+      }
+      #stage {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        background: #000;
+        overflow: hidden;
+      }
+      #unity-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #000;
+        outline: none;
+      }
+      #overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        box-sizing: border-box;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+        background: radial-gradient(circle at 50% 35%, #263041 0%, #11141a 72%);
+        transition: opacity 0.25s ease;
+      }
+      #overlay.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.25s ease, visibility 0s 0.25s;
+      }
+      #progress-track {
+        width: min(420px, 80%);
+        height: 10px;
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      #progress-bar {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, #5fd068, #9be15d);
+        border-radius: inherit;
+        transition: width 0.15s linear;
+      }
+      #status {
+        min-height: 1.2em;
+        font-size: 13px;
+        color: #b9c4cf;
+      }
+      #error-box {
+        display: none;
+        max-width: 640px;
+        max-height: 50%;
+        overflow: auto;
+        box-sizing: border-box;
+        padding: 12px 14px;
+        border: 1px solid rgba(255, 110, 110, 0.5);
+        border-radius: 6px;
+        background: rgba(120, 20, 20, 0.35);
+        color: #ffd9d9;
+        font-size: 13px;
+        line-height: 1.45;
+        text-align: left;
+        white-space: pre-wrap;
+      }
+      #error-box.visible {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <canvas id="unity-canvas" width="960" height="600" tabindex="-1" aria-label="Plants vs Zombies Fusion game"></canvas>
+        <div id="overlay">
+          <div id="progress-track"><div id="progress-bar"></div></div>
+          <div id="status">Loading…</div>
+          <div id="error-box" role="alert"></div>
+        </div>
+      </div>
+    </div>
+    <noscript>This game requires JavaScript and WebGL.</noscript>
+    <script src="https://cdn.jsdelivr.net/gh/Zotronix/Particle@0939f5a/Games/PvZ%20Fusion/Build/build.loader.js"></script>
+    <script src="translation/unity-en.js"></script>
+    <script>
+        
+(function () {
+  'use strict';
 
-      createUnityInstance(document.querySelector("#unity-canvas"), {
-        dataUrl: "Build/build.data",
-        frameworkUrl: "Build/build.framework.js",
-        codeUrl: "Build/build.wasm",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "LanPiaoPiao",
-        productName: "PlantsVsZombiesRH",
-        productVersion: "1.0",
-        // matchWebGLToCanvasSize: false, // Uncomment this to separately control WebGL canvas render size and DOM element size.
-        // devicePixelRatio: 1, // Uncomment this to override low DPI rendering on high DPI displays.
+  async function fetchWithProgress(url, onProgress) {
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to download ${url}: HTTP ${response.status}`
+      );
+    }
+
+    if (!response.body) {
+      throw new Error(`Streaming is unavailable for ${url}`);
+    }
+
+    const reader = response.body.getReader();
+    const chunks = [];
+    const contentLength = Number(response.headers.get('Content-Length')) || 0;
+
+    let received = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        chunks.push(value);
+        received += value.byteLength;
+
+        // Report the fraction of this individual file downloaded.
+        onProgress?.({
+          loaded: received,
+          total: contentLength,
+          fraction: contentLength > 0
+            ? Math.min(received / contentLength, 1)
+            : null
+        });
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => {});
+      throw error;
+    }
+
+    const fullBuffer = new Uint8Array(received);
+    let offset = 0;
+
+    for (const chunk of chunks) {
+      fullBuffer.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    onProgress?.({
+      loaded: received,
+      total: contentLength || received,
+      fraction: 1
+    });
+
+    return fullBuffer.buffer;
+  }
+
+  async function combineUnityData(parts, finalName, onProgress) {
+    if (!Array.isArray(parts) || parts.length === 0) {
+      throw new Error('No file parts were provided.');
+    }
+
+    const fractions = new Array(parts.length).fill(0);
+    const buffers = new Array(parts.length);
+    let completed = 0;
+
+    function reportProgress() {
+      const totalFraction = fractions.reduce(
+        (sum, fraction) => sum + fraction,
+        0
+      );
+
+      onProgress?.({
+        loadedParts: completed,
+        totalParts: parts.length,
+        fraction: totalFraction / parts.length,
+        finalName
       });
+    }
+
+    // Fetch all parts concurrently, preserving their original order.
+    await Promise.all(
+      parts.map(async (part, index) => {
+        buffers[index] = await fetchWithProgress(part, update => {
+          fractions[index] = update.fraction ?? fractions[index];
+          reportProgress();
+        });
+
+        fractions[index] = 1;
+        completed++;
+        reportProgress();
+      })
+    );
+
+    // The downloads are complete; assemble the original file.
+    const mergedBlob = new Blob(buffers, {
+      type: 'application/octet-stream'
+    });
+
+    return URL.createObjectURL(mergedBlob);
+  }
+
+  window.fetchWithProgress = fetchWithProgress;
+  window.combineUnityData = combineUnityData;
+})();
+    </script>
+    <script>
+      (async () => {
+        'use strict';
+
+        var canvas = document.querySelector('#unity-canvas');
+        var overlay = document.querySelector('#overlay');
+        var progressBar = document.querySelector('#progress-bar');
+        var statusEl = document.querySelector('#status');
+        var errorBox = document.querySelector('#error-box');
+        
+        let dataParts = []
+        for (let i=0;i<10;i++) {
+          dataParts.push("Build/build.data.part" + (i + 1))
+        }
+        let wasmParts = []
+        for (let i=0;i<2;i++) {
+          wasmParts.push("Build/build.wasm.part" + (i + 1))
+        }
+        function showCombinedProgress(label, progress, start, end) {
+          const pct = Math.round(progress * 100);
+          const overall = Math.round(start + progress * (end - start));
+        
+          progressBar.style.width = overall + '%';
+          statusEl.textContent =
+            label + ' - ' + pct + '% (' + overall + '% overall)';
+        }
+        
+        var dataUrl;
+        var wasmUrl;
+        
+        try {
+          statusEl.textContent = 'Downloading game data…';
+        
+          dataUrl = await combineUnityData(
+            dataParts,
+            'build.data',
+            info => showCombinedProgress(
+              'Downloading game data',
+              info.fraction,
+              0,
+              45
+            )
+          );
+        
+          statusEl.textContent = 'Downloading game engine…';
+        
+          wasmUrl = await combineUnityData(
+            wasmParts,
+            'build.wasm',
+            info => showCombinedProgress(
+              'Downloading game engine',
+              info.fraction,
+              45,
+              60
+            )
+          );
+        
+          progressBar.style.width = '60%';
+          statusEl.textContent = 'Preparing Unity…';
+        } catch (error) {
+          showError(error);
+          return;
+        }
+
+        var config = {
+          dataUrl: dataUrl,
+          frameworkUrl: 'Build/build.framework.js',
+          codeUrl: wasmUrl,
+          streamingAssetsUrl: 'StreamingAssets',
+          companyName: 'LanPiaoPiao',
+          productName: 'PlantsVsZombiesRH',
+          productVersion: '1.0'
+        };
+
+        var startupFailed = false;
+
+        function showError(error) {
+          if (startupFailed) {
+            return;
+          }
+          startupFailed = true;
+          var message = error && error.message ? error.message : String(error || 'Unknown error');
+          statusEl.textContent = 'Failed to start the game';
+          progressBar.style.width = '100%';
+          progressBar.style.background = '#c0392b';
+          errorBox.textContent = message + '\n\nTroubleshooting:\n' +
+            '• Open this page through a local HTTP server, not by double-clicking index.html (file:// is not supported).\n' +
+            '• Make sure Build/build.data, Build/build.wasm, Build/build.framework.js and Build/build.loader.js exist and are served with the correct MIME types.\n' +
+            '• Check the browser console/network tab for details.';
+          errorBox.classList.add('visible');
+          overlay.classList.remove('hidden');
+          console.error('[PvZ Fusion] Startup error:', error);
+        }
+
+        function onProgress(progress) {
+          var pct = Math.max(0, Math.min(100, Math.round(progress * 100)));
+          progressBar.style.width = pct + '%';
+          statusEl.textContent = 'Loading… ' + pct + '%';
+        }
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (!window.unityInstance) {
+            showError(event.reason || new Error('Unhandled promise rejection during startup.'));
+          }
+        });
+
+        window.addEventListener('error', function (event) {
+          if (!window.unityInstance) {
+            showError(event.error || new Error(event.message || 'Startup script error.'));
+          }
+        });
+
+        if (typeof createUnityInstance !== 'function') {
+          showError(new Error('Unity loader (Build/build.loader.js) did not load or did not define createUnityInstance().'));
+          return;
+        }
+
+        function startGame() {
+          try {
+            createUnityInstance(canvas, config, onProgress).then(function (unityInstance) {
+              window.unityInstance = unityInstance;
+              progressBar.style.width = '100%';
+              statusEl.textContent = 'Ready';
+              overlay.classList.add('hidden');
+            }).catch(showError);
+          } catch (error) {
+            showError(error);
+          }
+        }
+
+        var enReady = window.__pvzfEn && window.__pvzfEn.ready;
+        if (enReady && typeof enReady.then === 'function') {
+          statusEl.textContent = 'Loading localization…';
+          enReady.then(startGame, startGame);
+        } else {
+          startGame();
+        }
+      })();
     </script>
   </body>
 </html>
