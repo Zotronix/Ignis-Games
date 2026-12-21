@@ -209,7 +209,9 @@
         sleep(400)
       ]);
 
-      document.body.outerHTML = html;
+      document.open();
+      document.write(html);
+      document.close();
       
     } catch (e) {
       setStatus("Couldn't load that page (" + e.message + ").", true);
