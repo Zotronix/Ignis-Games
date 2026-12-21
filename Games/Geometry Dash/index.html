@@ -1,18 +1,242 @@
+<!DOCTYPE html>
 <html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu</title>
+<base href="https://cdn.jsdelivr.net/gh/Zotronix/Ignis-Games@main/Games/Geometry%20Dash/" />
+<style>
+  :root {
+    --bg: #0a0b0f;
+    --card: #13151b;
+    --line: #272b35;
+    --text: #eceef4;
+    --muted: #8a90a2;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow-x: hidden;
+  }
 
+  /* ---------- Grid background ---------- */
+  #bg {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+  }
+
+  /* ---------- Loading bar ---------- */
+  #bar { position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 100000; opacity: 0; pointer-events: none; overflow: hidden; transition: opacity .3s; }
+  #bar.active { opacity: 1; }
+  #bar::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 35%;
+    background: linear-gradient(90deg, transparent, #fff, transparent);
+    animation: slide 1s ease-in-out infinite;
+  }
+  @keyframes slide { from { left: -35%; } to { left: 100%; } }
+
+  /* ---------- Menu ---------- */
+  #menu {
+    position: relative; z-index: 1;
+    min-height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  #menu.leaving { opacity: 0; transform: scale(.97); pointer-events: none; }
+
+  .card {
+    width: 100%; max-width: 380px;
+    padding: 34px 26px 28px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+    text-align: center;
+    animation: cardIn .5s ease backwards;
+  }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(16px); } }
+  .card.shake { animation: shake .4s; }
+  @keyframes shake { 20%,60% { transform: translateX(-7px); } 40%,80% { transform: translateX(7px); } }
+
+  h1 { margin: 0; font-size: 1.7rem; font-weight: 650; letter-spacing: .01em; text-align: center; }
+  .sub { margin: 8px 0 24px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  .list { display: flex; flex-direction: column; gap: 10px; }
+
+  button.item {
+    position: relative; overflow: hidden;
+    width: 100%; padding: 15px 18px;
+    background: rgba(255,255,255,.035);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font: inherit; font-size: 1rem; font-weight: 500; text-align: center;
+    cursor: pointer;
+    transition: transform .15s ease, border-color .2s, background .2s;
+    animation: itemIn .45s ease backwards;
+    animation-delay: calc(.15s + var(--i) * .07s);
+    -webkit-tap-highlight-color: transparent;
+  }
+  @keyframes itemIn { from { opacity: 0; transform: translateY(10px); } }
+  button.item:hover, button.item:focus-visible {
+    background: rgba(255,255,255,.07);
+    border-color: #4a5060;
+    transform: translateY(-2px);
+    outline: none;
+  }
+  button.item:active { transform: scale(.97); }
+  button.item span.label { position: relative; z-index: 1; }
+  button.item:disabled { cursor: progress; }
+
+  .ripple {
+    position: absolute; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,255,255,.4), rgba(255,255,255,.12) 50%, transparent 70%);
+    transform: scale(0); opacity: .9;
+    animation: ripple .6s ease-out forwards;
+  }
+  @keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+  #status { min-height: 1.3em; margin-top: 16px; font-size: .85rem; color: var(--muted); text-align: center; }
+  #status.err { color: #ff7a8a; }
+
+  /* ---------- Loaded content ---------- */
+  #content { position: relative; z-index: 1; display: none; }
+  #content.show { display: block; animation: contentIn .5s ease both; }
+  @keyframes contentIn { from { opacity: 0; transform: translateY(10px); } }
+
+  #back {
+    position: fixed; top: 14px; left: 14px; z-index: 99999;
+    padding: 9px 16px; display: none;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; font-size: .85rem; cursor: pointer;
+    transition: transform .15s, border-color .2s;
+  }
+  #back:hover { border-color: #4a5060; }
+  #back:active { transform: scale(.95); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
 <body>
-	<script>
-		window.rep = "364a67d"
-		window.addEventListener("load", function() {
-			fetch("https://cdn.jsdelivr.net/gh/web-dashers/web-dashers.github.io@" + window.rep + "/index.html")
-			.then(res => res.text())
-			.then(text => {
-				document.open();
-				document.write(text.replace("<!DOCTYPE html>", "<base href='https://cdn.jsdelivr.net/gh/web-dashers/web-dashers.github.io@" + window.rep + "/' />"));
-				document.close();
-			})
-		})
-	</script>
-</body>
 
+<div id="bg"></div>
+<div id="bar"></div>
+
+<div id="menu">
+  <div class="card" id="card">
+    <h1>Select a Version</h1>
+    <p class="sub">[!] Some versions may not work [!]</p>
+    <div class="list" id="list"></div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<button id="back">← Menu</button>
+<div id="content"></div>
+
+<script>
+  // Edit this list: label + the link to fetch.
+  const ITEMS = [
+    { label: "Geode Port",   url: "geode.html" },
+    { label: "WASM Port 1",   url: "wasm1.html" },
+    { label: "WASM Port 2", url: "wasm2.html" }
+  ];
+
+  const $ = id => document.getElementById(id);
+  const menu = $("menu"), card = $("card"), content = $("content"),
+        back = $("back"), status = $("status"), bar = $("bar"), bg = $("bg");
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let busy = false;
+
+  ITEMS.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.className = "item";
+    b.style.setProperty("--i", i);
+    b.innerHTML = '<span class="label"></span>';
+    b.querySelector(".label").textContent = it.label;
+    b.addEventListener("click", e => {
+      if (busy) return;
+      ripple(b, e);
+      load(it.url);
+    });
+    $("list").appendChild(b);
+  });
+
+  back.addEventListener("click", showMenu);
+
+  function ripple(btn, e) {
+    const r = btn.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2.4;
+    const keyboard = e.detail === 0; // Enter/Space: ripple from center
+    const x = keyboard ? r.width / 2 : e.clientX - r.left;
+    const y = keyboard ? r.height / 2 : e.clientY - r.top;
+    const s = document.createElement("span");
+    s.className = "ripple";
+    s.style.width = s.style.height = size + "px";
+    s.style.left = (x - size / 2) + "px";
+    s.style.top = (y - size / 2) + "px";
+    s.addEventListener("animationend", () => s.remove());
+    btn.appendChild(s);
+  }
+
+  function setStatus(msg, err) { status.textContent = msg; status.className = err ? "err" : ""; }
+  function lockButtons(v) { document.querySelectorAll("button.item").forEach(b => b.disabled = v); }
+
+  async function load(url) {
+    busy = true;
+    lockButtons(true);
+    setStatus("Loading…");
+    bar.classList.add("active");
+    try {
+      // Fetch while the click animation plays (min 400ms so it feels smooth)
+      const [html] = await Promise.all([
+        fetch(url).then(res => {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.text();
+        }),
+        sleep(400)
+      ]);
+
+      document.body.outerHTML = html;
+      
+    } catch (e) {
+      setStatus("Couldn't load that page (" + e.message + ").", true);
+      card.classList.remove("shake");
+      void card.offsetWidth;
+      card.classList.add("shake");
+      menu.classList.remove("leaving");
+    } finally {
+      bar.classList.remove("active");
+      lockButtons(false);
+      busy = false;
+    }
+  }
+
+  function showMenu() {
+    content.classList.remove("show");
+    content.innerHTML = "";
+    back.style.display = "none";
+    bg.style.display = "";
+    document.body.style.background = "";
+    document.title = "Menu";
+    setStatus("");
+    menu.style.display = "flex";
+    menu.classList.add("leaving");
+    void menu.offsetWidth;
+    menu.classList.remove("leaving");
+  }
+</script>
+</body>
 </html>
